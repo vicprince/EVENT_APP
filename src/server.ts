@@ -23,9 +23,14 @@ async function startServer(){
     try {
         await DB.connectToMongoDB();
         //if t=redis is down the application still runs
-        connectRedis().catch((error: Error) => logger.warn('Redis unavailable', {
-            message: error.message
-        }));
+        try {
+            await connectRedis();
+            logger.info('Redis connection established');
+        } catch (error: unknown) {
+            logger.warn('Redis unavailable. Continuing without cache.', {
+                message: error instanceof Error ? error.message : String(error)
+            });
+        }
         registerTicketSocket(io);
         server.listen(PORT, ():void =>{
             console.log(`Server listening on PORT ${PORT}`)
