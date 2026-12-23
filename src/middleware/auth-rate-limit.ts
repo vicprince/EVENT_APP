@@ -1,4 +1,4 @@
-import rateLimit, {RateLimitRequestHandler} from "express-rate-limit";
+import {rateLimit, type RateLimitRequestHandler} from "express-rate-limit";
 import { Request, Response, NextFunction} from "express";
 
 const logger = require("../utils/logger");
