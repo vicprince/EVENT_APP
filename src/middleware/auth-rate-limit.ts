@@ -11,7 +11,7 @@ export const loginRateLimiter: RateLimitRequestHandler = rateLimit({
     standardHeaders: "draft-8",
     legacyHeaders: false,
 
-    handler: (req:Request,res:Response, next: NextFunction) :void => {
+    handler: (req:Request,res:Response, _next: NextFunction) :void => {
         logger.warn("Login rate limit exceeded", {
             username: req.body?.username,
             ip: req.ip,

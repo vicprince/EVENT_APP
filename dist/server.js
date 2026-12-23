@@ -19,9 +19,15 @@ io.engine.use(passport.session());
 async function startServer() {
     try {
         await DB.connectToMongoDB();
-        connectRedis().catch((error) => logger.warn('Redis unavailable', {
-            message: error.message
-        }));
+        try {
+            await connectRedis();
+            logger.info('Redis connection established');
+        }
+        catch (error) {
+            logger.warn('Redis unavailable. Continuing without cache.', {
+                message: error instanceof Error ? error.message : String(error)
+            });
+        }
         registerTicketSocket(io);
         server.listen(PORT, () => {
             console.log(`Server listening on PORT ${PORT}`);

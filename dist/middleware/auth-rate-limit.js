@@ -12,7 +12,7 @@ exports.loginRateLimiter = (0, express_rate_limit_1.default)({
     skipSuccessfulRequests: true,
     standardHeaders: "draft-8",
     legacyHeaders: false,
-    handler: (req, res, next) => {
+    handler: (req, res, _next) => {
         logger.warn("Login rate limit exceeded", {
             username: req.body?.username,
             ip: req.ip,
