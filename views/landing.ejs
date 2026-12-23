@@ -1,0 +1,76 @@
+<%- include('partials/head', { title: 'Register for events' }) %>
+<body>
+  <header class="site-header on-gradient">
+    <div class="site-header__inner">
+      <%- include('partials/brand', { tone: 'light' }) %>
+      <nav class="site-header__actions" aria-label="Account">
+        <% if (locals.user) { %>
+          <a class="btn btn--light" href="/dashboard">Go to dashboard</a>
+        <% } else { %>
+          <a class="btn btn--outline-light" href="/login">Log in</a>
+          <a class="btn btn--light" href="/signup">Create account</a>
+        <% } %>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero on-gradient" aria-labelledby="hero-title">
+      <div class="hero__inner">
+        <div class="hero__copy">
+          <h1 id="hero-title">Register for events and keep every ticket in one place.</h1>
+          <p class="hero__lead">Browse what’s on, pay online, and find your tickets and receipts in your dashboard.</p>
+          <div class="hero__actions">
+            <% if (locals.user) { %>
+              <a class="btn btn--light" href="/events">Browse available events</a>
+            <% } else { %>
+              <a class="btn btn--light" href="/signup">Create account</a>
+              <a class="btn btn--outline-light" href="/login">Log in</a>
+            <% } %>
+          </div>
+        </div>
+        <%- include('partials/ticket') %>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="steps-title">
+      <div class="section__inner">
+        <h2 id="steps-title">From sign-up to ticket in three steps</h2>
+        <ol class="steps">
+          <li>
+            <span class="steps__num" aria-hidden="true">1</span>
+            <h3>Create your account</h3>
+            <p>Sign up with a username, your email and a password. It takes about a minute.</p>
+          </li>
+          <li>
+            <span class="steps__num" aria-hidden="true">2</span>
+            <h3>Choose an event</h3>
+            <p>Look through the available events and register for the ones you want to attend.</p>
+          </li>
+          <li>
+            <span class="steps__num" aria-hidden="true">3</span>
+            <h3>Pay and collect your ticket</h3>
+            <p>Pay online, then find your ticket under Tickets and your receipt under Payments.</p>
+          </li>
+        </ol>
+        <div class="section__cta">
+          <% if (locals.user) { %>
+            <a class="btn btn--primary" href="/dashboard">Go to dashboard</a>
+          <% } else { %>
+            <a class="btn btn--primary" href="/signup">Create account</a>
+          <% } %>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner">
+      <span>© <%= new Date().getFullYear() %> <%= locals.appName || 'Evently' %></span>
+      <% if (!locals.user) { %>
+      <span class="site-footer__links"><a href="/login">Log in</a><a href="/signup">Create account</a></span>
+      <% } %>
+    </div>
+  </footer>
+</body>
+</html>

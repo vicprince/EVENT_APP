@@ -1,0 +1,57 @@
+<%_
+  const navItems = [
+    { key: 'dashboard', href: '/dashboard', label: 'Dashboard',
+      icon: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/>' },
+    { key: 'events', href: '/events', label: 'Available events',
+      icon: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>' },
+    { key: 'tickets', href: '/tickets', label: 'Tickets',
+      icon: '<path d="M4 8a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2.2a1.8 1.8 0 0 0 0 3.6V16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2.2a1.8 1.8 0 0 0 0-3.6z"/><path d="M14 7.5v9" stroke-dasharray="1.6 2.2"/>' },
+    { key: 'payments', href: '/payments', label: 'Payments',
+      icon: '<rect x="3" y="5.5" width="18" height="13" rx="2.2"/><path d="M3 10h18M7 15h3.5"/>' },
+    { key: 'scan', href: '/scan', label: 'Scan Events', creatorOnly: true,
+      icon: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16"/>' },
+  ];
+  const current = locals.active;
+  const person = locals.user || {};
+  const displayName = person.username || 'Account';
+_%>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="topbar on-gradient">
+  <%- include('brand', { tone: 'light' }) %>
+  <button class="menu-btn" type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Open menu">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+</div>
+<div class="scrim" data-scrim></div>
+
+<aside class="sidebar on-gradient" id="sidebar" aria-label="Sidebar">
+  <%- include('brand', { tone: 'light' }) %>
+
+  <nav aria-label="Main">
+    <ul class="nav">
+      <% navItems.filter(function (item) { return !item.creatorOnly || person.role === 'creator'; }).forEach(function (item) { %>
+      <li>
+        <a class="nav__link" href="<%= item.href %>"<%- current === item.key ? ' aria-current="page"' : '' %>>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><%- item.icon %></svg>
+          <span><%= item.label %></span>
+        </a>
+      </li>
+      <% }) %>
+    </ul>
+  </nav>
+
+  <div class="sidebar__foot">
+    <div class="user-chip">
+      <span class="user-chip__avatar" aria-hidden="true"><%= displayName.charAt(0).toUpperCase() %></span>
+      <span class="user-chip__meta">
+        <span class="user-chip__name"><%= displayName %></span>
+        <% if (person.role) { %><span class="user-chip__role"><%= person.role %></span><% } %>
+      </span>
+    </div>
+    <button class="signout" type="button" data-logout>
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 4.5H6A1.5 1.5 0 0 0 4.5 6v12A1.5 1.5 0 0 0 6 19.5h3.5M15.5 8l4 4-4 4M19.5 12h-10"/></svg>
+      <span>Sign out</span>
+    </button>
+  </div>
+</aside>

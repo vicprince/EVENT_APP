@@ -1,0 +1,76 @@
+/* Tickets page. Loaded after styles.css and events.css, reuses their tokens. */
+
+.tk-alert { margin-top: 1.5rem; }
+.btn--whatsapp { background: #0f7d46; color: #fff; }
+.btn--whatsapp:hover:not([disabled]) { background: #0b6a3a; transform: translateY(-1px); }
+
+/* ---------- Layout ---------- */
+.tk-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 400px));
+  justify-content: start; gap: 36px 28px; margin-top: 2rem;
+}
+.tk-grid[hidden] { display: none; }
+.tk-skeleton { min-height: 520px; margin: 0; border: 0; border-radius: 28px; }
+.tk-item { display: grid; gap: 14px; width: 100%; align-content: start; }
+
+.tk-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.tk-actions .btn { min-height: 46px; padding: 0 0.8rem; font-size: 0.95rem; }
+.tk-actions svg { flex: none; }
+@media (max-width: 400px) { .tk-actions { grid-template-columns: 1fr; } }
+
+/* ---------- The ticket ----------
+   .tk-sheet is the node html-to-image captures, so what you see is what gets downloaded.
+   The punched notches are real transparent holes (radial gradients, not CSS masks), so the
+   sheet's gradient shows through them and the PNG renders the same in every browser. */
+.tk-sheet { padding: 18px; border-radius: 28px; background: var(--gradient); }
+.tk { --notch: 14px; display: block; color: var(--ink); }
+
+.tk__main {
+  padding: 20px 22px 26px;
+  border-radius: 18px 18px 0 0;
+  background:
+    radial-gradient(circle at 0 100%, #0000 var(--notch), #fff calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% 100%, #0000 var(--notch), #fff calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat;
+}
+.tk__top { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.tk__brand { display: inline-flex; align-items: center; gap: 0.5rem; font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; letter-spacing: -0.02em; }
+.tk__brand-mark { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; background: var(--gradient); color: #fff; }
+.tk__status { padding: 0.15rem 0.75rem; border-radius: 999px; font-size: 0.85rem; font-weight: 600; }
+.tk__status--valid { background: var(--ok-bg); color: var(--ok); }
+.tk__status--used { background: #efeef5; color: var(--ink-soft); }
+.tk__status--cancelled { background: var(--danger-bg); color: var(--danger); }
+
+.tk__title { margin-top: 1.25rem; font-size: 1.75rem; font-weight: 800; line-height: 1.08; overflow-wrap: anywhere; }
+.tk__desc {
+  margin-top: 0.6rem; font-size: 0.93rem; color: var(--ink-soft); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+.tk__facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem 1rem; margin: 1.25rem 0 0; }
+.tk__facts .is-wide { grid-column: 1 / -1; }
+.tk__facts dt, .tk__people dt { font-size: 0.85rem; font-weight: 500; color: var(--ink-soft); }
+.tk__facts dd { margin: 0.1rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
+
+.tk__people { display: grid; gap: 0.55rem; margin: 1.25rem 0 0; padding-top: 1rem; border-top: 1px solid var(--line); }
+.tk__people div { display: flex; justify-content: space-between; gap: 1rem; }
+.tk__people dd { margin: 0; min-width: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+
+.tk__stub {
+  position: relative; display: grid; justify-items: center; gap: 0.3rem;
+  padding: 28px 22px 22px; border-radius: 0 0 18px 18px;
+  background:
+    radial-gradient(circle at 0 0, #0000 var(--notch), #fff calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% 0, #0000 var(--notch), #fff calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat;
+}
+.tk__tear { position: absolute; top: 0; left: calc(var(--notch) + 10px); right: calc(var(--notch) + 10px); border-top: 2px dashed #d4cfee; }
+
+.tk__qr {
+  width: 200px; height: 200px; padding: 8px; display: grid; place-items: center;
+  border: 1.5px solid var(--line); border-radius: 16px; background: #fff;
+}
+.tk__qr img { display: block; width: 100%; height: 100%; }
+.tk__qr--off { padding: 16px; background: var(--paper); text-align: center; font-weight: 600; line-height: 1.35; color: var(--ink-soft); }
+.tk--cancelled .tk__qr--off { color: var(--danger); background: var(--danger-bg); border-color: transparent; }
+
+.tk__number { margin-top: 0.7rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.15rem; font-weight: 700; letter-spacing: 0.06em; }
+.tk__note { font-size: 0.85rem; color: var(--ink-soft); text-align: center; }

@@ -1,0 +1,1204 @@
+openapi: 3.0.3
+info:
+  title: Event Management Application API
+  version: 1.0.0
+  description: |
+    API documentation for the Event Management Application, derived directly from the
+    Express routes, controllers, middleware, services, and Mongoose models.
+
+    ## Authentication
+    The application uses **Passport local sessions** stored in MongoDB. A successful
+    signup/login sets the `connect.sid` session cookie (and also a short-lived, `httpOnly`
+    `token` JWT cookie). Protected routes are enforced by the `ensureAuth` middleware using
+    the Passport session, not by verifying the JWT cookie. Some routes additionally require
+    the `creator` role (`ensureCreator` or an explicit role check).
+
+    `ensureAuth` returns `401 {"success": false, "message": "..."}` when the request
+    accepts `application/json`, and redirects to `/login` for HTML requests. The endpoints
+    below document the JSON behavior.
+
+    ## Response conventions
+    Most JSON endpoints return `{ "success": boolean, "data": ... }`. Auth endpoints
+    (`/auth/*`) instead return `{ "error": "..." }` or `{ "message": "..." }` on errors and
+    render HTML pages on success. The global error handler returns
+    `{ "success": false, "message": "..." }`, masking 5xx error messages as
+    "Internal server error".
+
+    ## Out of scope
+    HTML page routes (`/`, `/signup`, `/login`, `/reset-password`, `/dashboard`, `/events`,
+    `/tickets`, `/payments`, `/scan`) and the Socket.IO `user:payTicket` event are not
+    documented as OpenAPI operations. The Socket.IO event initiates a payment for the
+    connected session user with payload `{ "eventId": string }` and invokes the callback
+    with `{ success, message, data: { reference, authorizationUrl } }` or an error object.
+
+    ## Currency and units
+    Event `price` and Payment `amount` are stored in naira (major units, NGN). Paystack
+    calls convert to kobo (`amount * 100`).
+
+    Server:
+      - url: /
+        description: Same origin as the running server.
+security:
+  - sessionCookie: []
+tags:
+  - name: Authentication
+    description: Account registration, login, logout, and password reset.
+  - name: Events
+    description: Event listing, search, CRUD, and creator-owned event management.
+  - name: Payments
+    description: Ticket payment verification, history, creator sales summary, and Paystack webhook.
+  - name: Tickets
+    description: Attendee tickets and creator ticket scanning/check-in.
+paths:
+  /auth/signup:
+    post:
+      tags: [Authentication]
+      summary: Register a new user
+      description: |
+        Creates an account, automatically logs the user in via the Passport session, sets
+        the `connect.sid` session cookie and a 5-minute `token` JWT cookie, then renders the
+        dashboard HTML. `occupation` is required when `role` is `attendee`; `fullName` and
+        `occupation` are trimmed and treated as unset when empty. Errors are returned as
+        JSON (note the mixed `error`/`message` keys, matching the implementation).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+      responses:
+        '200':
+          description: Registration succeeded; dashboard HTML is rendered and session/JWT cookies are set.
+          headers:
+            Set-Cookie:
+              description: Sets `connect.sid` and `token` cookies.
+              schema:
+                type: string
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          description: Missing required fields, missing occupation for attendee, profile text too long, or Mongoose validation error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorResponse'
+              examples:
+                missingFields:
+                  value: { message: "All fields are required" }
+                missingOccupation:
+                  value: { error: "Occupation is required for attendees" }
+                tooLong:
+                  value: { error: "Full name and occupation must be 100 characters or fewer" }
+        '409':
+          description: Username or email already registered (duplicate key).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorResponse'
+              example: { error: "Username or email already registered" }
+        '500':
+          description: Registration succeeded but automatic login failed (renders signup HTML), or unexpected error.
+          content:
+            text/html:
+              schema:
+                type: string
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: Log in
+      description: |
+        Authenticates with Passport local strategy (default fields `username` and
+        `password`). On success sets the session cookie and 5-minute `token` JWT cookie and
+        renders the dashboard HTML. Passport handles invalid credentials before the
+        controller runs and responds with `401 Unauthorized`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login succeeded; dashboard HTML is rendered and session/JWT cookies are set.
+          headers:
+            Set-Cookie:
+              description: Sets `connect.sid` and `token` cookies.
+              schema:
+                type: string
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          description: Controller reached without an authenticated user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorResponse'
+              example: { message: "user authentication failed" }
+        '401':
+          description: Invalid credentials (Passport local strategy default failure response).
+  /auth/reset-password:
+    post:
+      tags: [Authentication]
+      summary: Change password
+      description: |
+        Finds the user by username and changes the password after verifying the current
+        password. On success renders the `reset-password` HTML page. Does not require an
+        authenticated session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '200':
+          description: Password changed; `reset-password` HTML is rendered.
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          description: Password change failed (for example, incorrect current password or validation error).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorResponse'
+              example: { error: "Incorrect password" }
+        '404':
+          description: User not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorResponse'
+              example: { error: "User not found" }
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Log out
+      description: |
+        Logs the user out of Passport, destroys the server-side session, clears the `token`
+        and `connect.sid` cookies, and renders the login HTML page. Calling it without an
+        active session still clears cookies and renders login.
+      responses:
+        '200':
+          description: Logged out; login HTML is rendered and cookies are cleared.
+          headers:
+            Set-Cookie:
+              description: Clears `token` and `connect.sid` cookies.
+              schema:
+                type: string
+          content:
+            text/html:
+              schema:
+                type: string
+        '500':
+          description: Unexpected session/logout error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /event:
+    post:
+      tags: [Events]
+      summary: Create an event
+      description: |
+        Creates an event owned by the signed-in user. Only whitelisted editable fields are
+        accepted (`createdBy` is always the session user). Requires authentication; note that
+        the route does not enforce the `creator` role itself.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventInput'
+      responses:
+        '201':
+          description: Event created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventSuccessResponse'
+        '400':
+          description: Validation error (missing/invalid fields, invalid dates, end date not after start date).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example: { success: false, message: "Event end date must be after the start date" }
+        '401':
+          description: Not authenticated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example: { success: false, message: "Session expired. Please log in again." }
+    get:
+      tags: [Events]
+      summary: List all events
+      description: Returns every event sorted by newest first (`createdAt` descending). No authentication or pagination.
+      responses:
+        '200':
+          description: All events.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventListResponse'
+        '500':
+          description: Internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /event/search:
+    get:
+      tags: [Events]
+      summary: Search, filter, and paginate events
+      description: |
+        Case-insensitive search across `title`, `location`, and `description`, with optional
+        status filter, "mine" filter (creator-owned, only applied when a session user is
+        present), and pagination. Sorted by `startDate` ascending. No authentication required,
+        but the session user is used to resolve `mine=true`.
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Substring matched against title, location, and description (regex-escaped).
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          description: Filter by event status. Any other value is ignored.
+          schema:
+            type: string
+            enum: [open, closed]
+        - name: mine
+          in: query
+          required: false
+          description: When exactly `true` and a user is signed in, restricts results to events created by that user.
+          schema:
+            type: string
+            enum: ["true"]
+        - name: page
+          in: query
+          required: false
+          description: 1-based page number. Invalid values fall back to 1.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: Page size, clamped to 1–50. Defaults to 9.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 9
+      responses:
+        '200':
+          description: Matching events and pagination metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventSearchResponse'
+        '500':
+          description: Internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /event/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Event ObjectId.
+        schema:
+          type: string
+          pattern: '^[a-fA-F0-9]{24}$'
+    get:
+      tags: [Events]
+      summary: Get a single event
+      description: Returns one event by ID. Public.
+      responses:
+        '200':
+          description: Event found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventSuccessResponse'
+        '400':
+          description: Invalid event ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Event not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example: { success: false, message: "Event not found" }
+    patch:
+      tags: [Events]
+      summary: Update an event
+      description: |
+        Updates the event owned by the signed-in user. Only whitelisted fields are applied;
+        schema validators run on save. Returns 404 for both missing and non-owned events.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventUpdate'
+      responses:
+        '200':
+          description: Event updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventSuccessResponse'
+        '400':
+          description: Invalid event ID or validation error (including invalid date range).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Not authenticated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Event not found or not owned by the current user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example: { success: false, message: "Event not found or you don't have permission" }
+    delete:
+      tags: [Events]
+      summary: Delete an event
+      description: |
+        Deletes an event owned by the signed-in user. Deletion is refused with 409 while the
+        event has any successful payment (sold tickets).
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Event deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessMessageResponse'
+              example: { success: true, message: "Event deleted successfully" }
+        '400':
+          description: Invalid event ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Not authenticated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Event not found or not owned by the current user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Event has sold tickets and cannot be deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example: { success: false, message: "This event has sold tickets, so it can't be deleted. Close it to stop new registrations instead." }
+  /payment/verify:
+    get:
+      tags: [Payments]
+      summary: Verify a payment (Paystack callback)
+      description: |
+        Finalizes the payment matching the reference by verifying it with Paystack,
+        persists the result, issues the ticket on success (idempotent), and then redirects
+        to the `/payments` page with the resulting status. No authentication middleware.
+        Errors also redirect to `/payments?payment=error`.
+      parameters:
+        - name: reference
+          in: query
+          required: false
+          description: Payment reference. Falls back to `trxref` when absent.
+          schema:
+            type: string
+        - name: trxref
+          in: query
+          required: false
+          description: Paystack transaction reference fallback.
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to `/payments?payment=<status>&reference=<reference>`, or `/payments?payment=error` on failure.
+          headers:
+            Location:
+              schema:
+                type: string
+                example: /payments?payment=successful&reference=EVT-1730000000000-abcdef123456
+  /payment/history:
+    get:
+      tags: [Payments]
+      summary: Get the signed-in user's payment history
+      description: |
+        Returns the current user's own payment records, newest first. Payment history is
+        available to any authenticated user (the endpoint does not restrict by role).
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Payment history for the current user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentHistoryResponse'
+        '401':
+          description: Not authenticated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /payment/creator-summary:
+    get:
+      tags: [Payments]
+      summary: Get creator sales summary
+      description: |
+        Returns per-event sales and check-in metrics for events owned by the signed-in
+        creator, plus totals. Only `successful` payments count as sales; scanned tickets are
+        tickets with status `used`.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Per-event rows and totals.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatorSummaryResponse'
+        '401':
+          description: Not authenticated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Account role is not `creator`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example: { success: false, message: "Only event creators can view ticket sales." }
+  /payment/webhook:
+    post:
+      tags: [Payments]
+      summary: Paystack webhook
+      description: |
+        Receives Paystack events. The raw request body must be signed with HMAC-SHA512
+        using `PAYSTACK_SECRET_KEY` and provided in the `x-paystack-signature` header.
+        Invalid or missing signatures return 401. Valid requests immediately return 200
+        (Paystack retries non-200 responses) and then, for `charge.success` events with
+        `data.reference`, finalize the payment and ensure the ticket exists.
+      parameters:
+        - name: x-paystack-signature
+          in: header
+          required: true
+          description: Hex HMAC-SHA512 of the raw request body using the Paystack secret key.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        description: Paystack event payload (raw body is used for signature verification).
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaystackWebhookEvent'
+      responses:
+        '200':
+          description: Event accepted (including events other than `charge.success`).
+        '401':
+          description: Missing or invalid signature.
+  /ticket/mine:
+    get:
+      tags: [Tickets]
+      summary: Get the signed-in attendee's tickets
+      description: |
+        Returns the current attendee's tickets with event, attendee, payment price, and a QR
+        data URL for `valid` tickets. The secret token is never included in the response.
+        Attendee accounts only.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Tickets for the current attendee.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketListResponse'
+        '401':
+          description: Not authenticated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Account role is not `attendee`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example: { success: false, message: "Only attendee accounts hold tickets." }
+  /ticket/scan/events:
+    get:
+      tags: [Tickets]
+      summary: List scannable events for the signed-in creator
+      description: |
+        Returns the creator's own events with their check-in window state (`not_yet`, `open`,
+        or `ended`). Check-in opens 6 hours before `startDate` and closes at `endDate`.
+        Requires authentication and the `creator` role.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Creator-owned events for the scanner picker.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScannableEventListResponse'
+        '401':
+          description: Not authenticated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Not a creator.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example: { success: false, message: "Only event creators can do this." }
+  /ticket/scan/check-in:
+    post:
+      tags: [Tickets]
+      summary: Validate and check in a ticket by QR token
+      description: |
+        Verifies that the signed-in creator owns `eventId`, that the event is inside its
+        check-in window, and that `token` matches a ticket for that event. On success the
+        ticket atomically flips from `valid` to `used`. Every expected scan outcome maps to
+        a specific HTTP status and the response contains `outcome` and `message`; `ticket`
+        is included only when the ticket belongs to the selected event. Requires
+        authentication and the `creator` role.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckInRequest'
+      responses:
+        '200':
+          description: 'Ticket checked in (outcome: "checked_in").'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckInResponse'
+              example:
+                success: true
+                outcome: checked_in
+                message: "Valid ticket. Welcome in!"
+                ticket:
+                  ticketNumber: "TKT-7K2Q-9XMD"
+                  checkedInAt: "2026-12-20T10:15:00.000Z"
+                  attendee: { name: "Ada Lovelace", occupation: "Engineer" }
+                  event: { title: "Tech Summit", location: "Lagos", startDate: "2026-12-20T09:00:00.000Z" }
+        '400':
+          description: Invalid event ID in the request body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example: { success: false, message: "Invalid event ID" }
+        '401':
+          description: Not authenticated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Not a creator.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: |
+            Event not found/not owned (`outcome` absent, error handler response), or invalid
+            ticket (`outcome: "invalid"`).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ErrorResponse'
+                  - $ref: '#/components/schemas/CheckInResponse'
+              examples:
+                eventNotOwned:
+                  value: { success: false, message: "Event not found or you don't have permission" }
+                invalidTicket:
+                  value: { success: false, outcome: "invalid", message: "This QR code is not a valid ticket." }
+        '409':
+          description: |
+            Expected non-success scan outcomes: `wrong_event`, `already_used`,
+            `cancelled`, `payment_unconfirmed`, or `event_not_open`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckInResponse'
+              examples:
+                wrongEvent:
+                  value: { success: false, outcome: "wrong_event", message: "This ticket is for a different event." }
+                alreadyUsed:
+                  value:
+                    success: false
+                    outcome: already_used
+                    message: "This ticket has already been scanned."
+                    ticket:
+                      ticketNumber: "TKT-7K2Q-9XMD"
+                      checkedInAt: "2026-12-20T10:15:00.000Z"
+                      attendee: { name: "Ada Lovelace", occupation: "Engineer" }
+                      event: { title: "Tech Summit", location: "Lagos", startDate: "2026-12-20T09:00:00.000Z" }
+                eventNotOpen:
+                  value: { success: false, outcome: "event_not_open", message: "Check-in for this event hasn't opened yet." }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: connect.sid
+      description: Passport session cookie set on signup/login and cleared on logout.
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [success, message]
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+    SuccessMessageResponse:
+      type: object
+      required: [success, message]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+    AuthErrorResponse:
+      type: object
+      description: Auth endpoints return either an `error` or `message` key depending on the failure path.
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+    SignupRequest:
+      type: object
+      required: [username, email, password, role]
+      properties:
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 8
+          description: Minimum 8 characters enforced by the signup form; Passport local mongoose handles hashing.
+        role:
+          type: string
+          enum: [attendee, creator]
+          default: attendee
+        fullName:
+          type: string
+          maxLength: 100
+          description: Optional; trimmed, blank becomes unset.
+        occupation:
+          type: string
+          maxLength: 100
+          description: Required when role is `attendee`; trimmed, blank becomes unset.
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+    ResetPasswordRequest:
+      type: object
+      required: [username, password, new_password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+          description: Current password.
+        new_password:
+          type: string
+          format: password
+          minLength: 8
+          description: Minimum 8 characters enforced by the reset form.
+    Event:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: "665f1c2a9b1e8a0012345678"
+        title:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 2000
+        location:
+          type: string
+          maxLength: 200
+        startDate:
+          type: string
+          format: date-time
+        endDate:
+          type: string
+          format: date-time
+        price:
+          type: number
+          minimum: 0
+          description: Price in NGN; 0 means free.
+        capacity:
+          type: integer
+          minimum: 1
+        coverImage:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [open, closed]
+          default: open
+        createdBy:
+          type: string
+          description: ObjectId of the creating user.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    EventInput:
+      type: object
+      required: [title, description, location, startDate, endDate, price, capacity]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        location:
+          type: string
+          minLength: 1
+          maxLength: 200
+        startDate:
+          type: string
+          format: date-time
+        endDate:
+          type: string
+          format: date-time
+          description: Must be after startDate.
+        price:
+          type: number
+          minimum: 0
+          default: 0
+        capacity:
+          type: integer
+          minimum: 1
+        coverImage:
+          type: string
+          nullable: true
+          description: Optional image URL; an empty value is stored as null.
+        status:
+          type: string
+          enum: [open, closed]
+          default: open
+    EventUpdate:
+      type: object
+      description: Any subset of the editable event fields.
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        location:
+          type: string
+          minLength: 1
+          maxLength: 200
+        startDate:
+          type: string
+          format: date-time
+        endDate:
+          type: string
+          format: date-time
+        price:
+          type: number
+          minimum: 0
+        capacity:
+          type: integer
+          minimum: 1
+        coverImage:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [open, closed]
+    EventSuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          description: Present on create and update ("Event created successfully" / "Event updated successfully").
+        data:
+          $ref: '#/components/schemas/Event'
+    EventListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+    Pagination:
+      type: object
+      properties:
+        currentPage:
+          type: integer
+        pageSize:
+          type: integer
+        totalItems:
+          type: integer
+        totalPages:
+          type: integer
+    EventSearchResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+    PaymentHistoryItem:
+      type: object
+      properties:
+        _id:
+          type: string
+        email:
+          type: string
+        eventName:
+          type: string
+          description: Populated event title, falling back to the stored event title.
+        reference:
+          type: string
+        amount:
+          type: number
+          description: Amount in NGN.
+        currency:
+          type: string
+          enum: [NGN]
+        status:
+          type: string
+          enum: [pending, successful, failed, reversed, abandoned]
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Only returned when status is `successful`.
+        createdAt:
+          type: string
+          format: date-time
+    PaymentHistoryResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentHistoryItem'
+    CreatorSummaryEvent:
+      type: object
+      properties:
+        _id:
+          type: string
+        title:
+          type: string
+        status:
+          type: string
+          enum: [open, closed]
+        capacity:
+          type: integer
+        attendees:
+          type: integer
+          description: Distinct buyers with successful payments.
+        ticketsSold:
+          type: integer
+        ticketsScanned:
+          type: integer
+        totalAmount:
+          type: number
+          description: Total naira from successful payments.
+        lastPurchaseAt:
+          type: string
+          format: date-time
+          nullable: true
+    CreatorSummary:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreatorSummaryEvent'
+        totals:
+          type: object
+          properties:
+            totalAmount:
+              type: number
+            eventCount:
+              type: integer
+            openEvents:
+              type: integer
+            ticketsSold:
+              type: integer
+            ticketsScanned:
+              type: integer
+    CreatorSummaryResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          $ref: '#/components/schemas/CreatorSummary'
+    PaystackWebhookEvent:
+      type: object
+      description: Paystack webhook payload; only `event` and `data.reference` are used.
+      properties:
+        event:
+          type: string
+          example: charge.success
+        data:
+          type: object
+          properties:
+            reference:
+              type: string
+    TicketView:
+      type: object
+      properties:
+        _id:
+          type: string
+        ticketNumber:
+          type: string
+          example: TKT-7K2Q-9XMD
+        status:
+          type: string
+          enum: [valid, used, cancelled]
+        issuedAt:
+          type: string
+          format: date-time
+        checkedInAt:
+          type: string
+          format: date-time
+          nullable: true
+        qrCode:
+          type: string
+          nullable: true
+          description: PNG data URL of the QR code for `valid` tickets; null for used/cancelled tickets or if QR generation failed.
+        price:
+          type: number
+          description: Amount paid (fallback to event price), in NGN.
+        currency:
+          type: string
+          example: NGN
+        event:
+          type: object
+          nullable: true
+          description: null if the event has been removed.
+          properties:
+            title:
+              type: string
+            description:
+              type: string
+            location:
+              type: string
+            startDate:
+              type: string
+              format: date-time
+            endDate:
+              type: string
+              format: date-time
+        attendee:
+          type: object
+          properties:
+            name:
+              type: string
+            email:
+              type: string
+            occupation:
+              type: string
+              nullable: true
+    TicketListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketView'
+    ScannableEvent:
+      type: object
+      properties:
+        _id:
+          type: string
+        title:
+          type: string
+        location:
+          type: string
+        startDate:
+          type: string
+          format: date-time
+        endDate:
+          type: string
+          format: date-time
+        checkIn:
+          type: string
+          enum: [not_yet, open, ended]
+          description: Check-in opens 6 hours before startDate and closes at endDate.
+    ScannableEventListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScannableEvent'
+    CheckInRequest:
+      type: object
+      required: [eventId, token]
+      properties:
+        eventId:
+          type: string
+          pattern: '^[a-fA-F0-9]{24}$'
+        token:
+          type: string
+          description: Ticket QR token (43-character base64url string).
+          pattern: '^[A-Za-z0-9_-]{43}$'
+    CheckInTicketSummary:
+      type: object
+      properties:
+        ticketNumber:
+          type: string
+        checkedInAt:
+          type: string
+          format: date-time
+          nullable: true
+        attendee:
+          type: object
+          properties:
+            name:
+              type: string
+            occupation:
+              type: string
+              nullable: true
+        event:
+          type: object
+          properties:
+            title:
+              type: string
+            location:
+              type: string
+            startDate:
+              type: string
+              format: date-time
+    CheckInResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: true only when outcome is `checked_in`.
+        outcome:
+          type: string
+          enum:
+            - checked_in
+            - invalid
+            - wrong_event
+            - already_used
+            - cancelled
+            - payment_unconfirmed
+            - event_not_open
+        message:
+          type: string
+        ticket:
+          $ref: '#/components/schemas/CheckInTicketSummary'

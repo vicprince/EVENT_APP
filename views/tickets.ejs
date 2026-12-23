@@ -1,0 +1,70 @@
+<%_ const isCreator = user.role === 'creator'; _%>
+<%- include('partials/head', { title: 'Tickets', styles: ['/css/events.css', '/css/tickets.css'] }) %>
+<body class="app">
+  <%- include('partials/sidebar', { active: 'tickets' }) %>
+
+  <main class="main" id="main">
+    <div class="main__inner" id="tickets-app" data-app-name="<%= locals.appName || 'Evently' %>" aria-busy="<%= isCreator ? 'false' : 'true' %>">
+      <header class="page-head">
+        <h1>Tickets</h1>
+        <p><%= isCreator ? 'Tickets are held by attendees.' : 'Your tickets for events you’ve registered for.' %></p>
+      </header>
+
+      <% if (isCreator) { %>
+      <section class="panel panel--spaced" aria-label="Tickets">
+        <%- include('partials/empty', {
+          heading: 'Creator accounts don’t hold tickets',
+          text: 'Attendees receive a ticket when they pay for one of your events. You can follow ticket sales on the Payments page.',
+          cta: { href: '/payments', label: 'View ticket sales' }
+        }) %>
+      </section>
+      <% } else { %>
+      <p class="alert alert--ok" role="status" data-toast hidden></p>
+      <p class="alert alert--error tk-alert" role="alert" data-alert hidden></p>
+
+      <!-- Loading state: shimmer placeholders (styles from events.css), rendered by the server
+           so they show on first paint. tickets.js hides them once the tickets are in. -->
+      <div data-loading>
+        <p class="visually-hidden" role="status">Loading your tickets…</p>
+        <div class="tk-grid" aria-hidden="true">
+          <div class="event-card event-card--skeleton tk-skeleton"></div>
+          <div class="event-card event-card--skeleton tk-skeleton"></div>
+        </div>
+      </div>
+
+      <section class="tk-grid" data-grid aria-label="Your tickets" hidden></section>
+
+      <section class="panel panel--spaced" aria-label="No tickets" data-empty hidden>
+        <%- include('partials/empty', {
+          heading: 'You don’t have any tickets yet',
+          text: 'Register for an event and your ticket will appear here.',
+          cta: { href: '/events', label: 'Browse available events' }
+        }) %>
+      </section>
+      <% } %>
+    </div>
+  </main>
+
+  <% if (!isCreator) { %>
+  <!-- Shown only when this browser can't hand the ticket image straight to WhatsApp -->
+  <dialog class="modal modal--small" data-share-dialog aria-labelledby="share-title">
+    <div class="modal__form">
+      <h2 id="share-title">Share on WhatsApp</h2>
+      <p class="muted">This browser can’t attach your ticket image to WhatsApp for you. Download the image first, then open WhatsApp and attach it to your message. Nothing is sent until you press send in WhatsApp.</p>
+      <div class="modal__actions">
+        <button class="btn btn--ghost" type="button" data-close>Close</button>
+        <button class="btn btn--primary" type="button" data-share-download>Download ticket image</button>
+        <a class="btn btn--whatsapp" data-share-link href="https://wa.me/" target="_blank" rel="noopener noreferrer">Open WhatsApp</a>
+      </div>
+    </div>
+  </dialog>
+  <% } %>
+
+  <script src="/js/shell.js" defer></script>
+  <% if (!isCreator) { %>
+  <script src="/vendor/html-to-image/html-to-image.js" defer></script>
+  <script src="/js/tickets.js" defer></script>
+  <% } %>
+  <script src="/socket.io/socket.io.js"></script>
+</body>
+</html>

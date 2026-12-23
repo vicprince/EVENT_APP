@@ -1,0 +1,10 @@
+<form class="form" method="post" action="<%= form.action %>" data-auth-form data-success="<%= form.success %>" data-busy-label="<%= form.busyLabel %>">
+  <p class="alert alert--error" role="alert" data-alert <%= locals.error ? '' : 'hidden' %>><%= locals.error || '' %></p>
+  <% form.fields.forEach(function (f) { %>
+    <%- include('field', { f: f }) %>
+  <% }) %>
+  <% if (form.extraLink) { %>
+  <a class="form__link" href="<%= form.extraLink.href %>"><%= form.extraLink.label %></a>
+  <% } %>
+  <button class="btn btn--primary btn--block" type="submit"><%= form.submit %></button>
+</form>

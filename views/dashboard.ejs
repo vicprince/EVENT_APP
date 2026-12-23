@@ -1,0 +1,47 @@
+<%- include('partials/head', { title: 'Dashboard' }) %>
+<body class="app">
+  <%- include('partials/sidebar', { active: 'dashboard' }) %>
+
+  <main class="main" id="main">
+    <div class="main__inner">
+      <header class="page-head">
+        <h1>Welcome back, <%= user.username %></h1>
+        <p>Your events, tickets and payments are all here.</p>
+      </header>
+
+      <div class="layout">
+        <div class="stack">
+          <section class="panel" aria-labelledby="next-title">
+            <h2 id="next-title">Your next event</h2>
+            <%- include('partials/empty', {
+              heading: 'You haven’t registered for an event yet',
+              text: 'Pick an event from the available list and it will show up here.',
+              cta: { href: '/events', label: 'Browse available events' }
+            }) %>
+          </section>
+
+          <section class="panel" aria-labelledby="pay-title">
+            <h2 id="pay-title">Recent payments</h2>
+            <%- include('partials/empty', {
+              heading: 'No payments yet',
+              text: 'Receipts for your ticket purchases will appear here.'
+            }) %>
+          </section>
+        </div>
+
+        <section class="panel" aria-labelledby="account-title">
+          <h2 id="account-title">Your account</h2>
+          <dl class="details">
+            <div><dt>Username</dt><dd><%= user.username %></dd></div>
+            <div><dt>Email</dt><dd><%= user.email %></dd></div>
+            <div><dt>Role</dt><dd><span class="badge"><%= user.role %></span></dd></div>
+          </dl>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="/js/shell.js" defer></script>
+  <script src="/socket.io/socket.io.js"></script>
+</body>
+</html>

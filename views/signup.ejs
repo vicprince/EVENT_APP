@@ -1,0 +1,17 @@
+<%- include('partials/head', { title: 'Create account' }) %>
+<body>
+  <div class="auth">
+    <main class="auth__main" id="main">
+      <%- include('partials/brand', { tone: 'dark' }) %>
+      <div class="auth__form-wrap">
+        <h1>Create your account</h1>
+        <p class="auth__sub">Register to browse events, pay online and keep your tickets.</p>
+        <%- include('partials/auth-form') %>
+        <p class="auth__switch">Already have an account? <a href="/login">Log in</a></p>
+      </div>
+    </main>
+    <%- include('partials/auth-aside') %>
+  </div>
+  <script src="/js/auth.js" defer></script>
+</body>
+</html>

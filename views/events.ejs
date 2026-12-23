@@ -1,0 +1,134 @@
+<%- include('partials/head', { title: 'Available events', styles: ['/css/events.css'] }) %>
+<body class="app">
+  <%- include('partials/sidebar', { active: 'events' }) %>
+
+  <main class="main" id="main">
+    <div class="main__inner" id="events-app" data-user-id="<%= user._id %>" data-role="<%= user.role %>"data-user-email="<%= user.email %>">
+      <header class="page-head page-head--row">
+        <div>
+          <h1>Available events</h1>
+          <p><%= user.role === 'creator' ? 'Create and manage your events, and browse what others have published.' : 'Browse events and find one to attend.' %></p>
+        </div>
+        <% if (user.role === 'creator') { %>
+        <button class="btn btn--primary" type="button" data-create>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Create event
+        </button>
+        <% } %>
+      </header>
+
+      <section class="panel panel--spaced" aria-label="Events">
+        <div class="toolbar">
+          <form class="search" role="search" data-search-form>
+            <label class="visually-hidden" for="event-search">Search events</label>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>
+            <input class="input" id="event-search" type="search" placeholder="Search by title, location or description" autocomplete="off" data-search>
+          </form>
+          <div class="tabs" role="group" aria-label="Filter events">
+            <button type="button" class="tab" data-filter="" aria-pressed="true">All</button>
+            <button type="button" class="tab" data-filter="open" aria-pressed="false">Open</button>
+            <button type="button" class="tab" data-filter="closed" aria-pressed="false">Closed</button>
+            <% if (user.role === 'creator') { %>
+            <button type="button" class="tab" data-filter="mine" aria-pressed="false">My events</button>
+            <% } %>
+          </div>
+        </div>
+
+        <p class="alert alert--error" role="alert" data-list-alert hidden></p>
+        <p class="alert alert--ok" role="status" data-toast hidden></p>
+
+        <div class="event-grid" data-grid aria-live="polite" aria-busy="true"></div>
+        <div class="pager" data-pager hidden>
+          <button class="btn btn--ghost" type="button" data-prev>Previous</button>
+          <span data-page-info></span>
+          <button class="btn btn--ghost" type="button" data-next>Next</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <% if (user.role === 'creator') { %>
+  <!-- Create / edit -->
+  <dialog class="modal" data-event-dialog aria-labelledby="event-dialog-title">
+    <form class="form modal__form" method="dialog" data-event-form novalidate>
+      <div class="modal__head">
+        <h2 id="event-dialog-title" data-dialog-title>Create event</h2>
+        <button class="icon-btn" type="button" data-close aria-label="Close">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <p class="alert alert--error" role="alert" data-form-alert hidden></p>
+
+      <div class="field">
+        <label class="field__label" for="f-title">Title</label>
+        <input class="input" id="f-title" name="title" maxlength="120" required>
+      </div>
+      <div class="field">
+        <label class="field__label" for="f-description">Description</label>
+        <textarea class="input input--area" id="f-description" name="description" maxlength="2000" required></textarea>
+      </div>
+      <div class="field">
+        <label class="field__label" for="f-location">Location</label>
+        <input class="input" id="f-location" name="location" maxlength="200" required>
+      </div>
+      <div class="form__row">
+        <div class="field">
+          <label class="field__label" for="f-start">Starts</label>
+          <input class="input" id="f-start" name="startDate" type="datetime-local" required>
+        </div>
+        <div class="field">
+          <label class="field__label" for="f-end">Ends</label>
+          <input class="input" id="f-end" name="endDate" type="datetime-local" required>
+        </div>
+      </div>
+      <div class="form__row">
+        <div class="field">
+          <label class="field__label" for="f-price">Ticket price</label>
+          <input class="input" id="f-price" name="price" type="number" min="0" step="any" value="0" required>
+          <p class="field__hint">Use 0 for a free event.</p>
+        </div>
+        <div class="field">
+          <label class="field__label" for="f-capacity">Capacity</label>
+          <input class="input" id="f-capacity" name="capacity" type="number" min="1" step="1" required>
+        </div>
+      </div>
+      <div class="form__row">
+        <div class="field">
+          <label class="field__label" for="f-cover">Cover image URL <span class="muted">(optional)</span></label>
+          <input class="input" id="f-cover" name="coverImage" type="url" placeholder="https://…">
+        </div>
+        <div class="field">
+          <label class="field__label" for="f-status">Status</label>
+          <select class="input" id="f-status" name="status">
+            <option value="open">Open for registration</option>
+            <option value="closed">Closed</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="modal__actions">
+        <button class="btn btn--ghost" type="button" data-close>Cancel</button>
+        <button class="btn btn--primary" type="submit" data-submit>Save event</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Delete confirmation -->
+  <dialog class="modal modal--small" data-delete-dialog aria-labelledby="delete-title">
+    <div class="modal__form">
+      <h2 id="delete-title">Delete this event?</h2>
+      <p class="muted"><strong data-delete-name></strong> will be permanently removed. This can’t be undone.</p>
+      <p class="alert alert--error" role="alert" data-delete-alert hidden></p>
+      <div class="modal__actions">
+        <button class="btn btn--ghost" type="button" data-close>Keep event</button>
+        <button class="btn btn--danger" type="button" data-confirm-delete>Delete</button>
+      </div>
+    </div>
+  </dialog>
+  <% } %>
+
+  <script src="/js/shell.js" defer></script>
+  <script src="/js/events.js" defer></script>
+  <script src="/socket.io/socket.io.js"></script>
+</body>
+</html>

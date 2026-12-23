@@ -1,0 +1,27 @@
+<% if (f.type === 'choice') { %>
+<fieldset class="choice">
+  <legend><%= f.label %></legend>
+  <div class="choice__list">
+    <% f.options.forEach(function (o) { %>
+    <label class="choice__opt">
+      <input type="radio" name="<%= f.name %>" value="<%= o.value %>" <%= f.required ? 'required' : '' %> <%= o.value === f.default ? 'checked' : '' %>>
+      <span class="choice__card"><strong><%= o.label %></strong><span><%= o.hint %></span></span>
+    </label>
+    <% }) %>
+  </div>
+</fieldset>
+<% } else { %>
+<div class="field">
+  <label class="field__label" for="<%= f.name %>"><%= f.label %></label>
+  <div class="field__control">
+    <input class="input" id="<%= f.name %>" name="<%= f.name %>" type="<%= f.type %>" autocomplete="<%= f.autocomplete %>"
+      <%- f.type !== 'password' ? 'autocapitalize="' + (f.autocapitalize || 'none') + '" spellcheck="false"' : '' %>
+      <%- f.minlength ? 'minlength="' + f.minlength + '"' : '' %>
+      <%= f.required ? 'required' : '' %>>
+    <% if (f.type === 'password') { %>
+    <button class="field__toggle" type="button" data-toggle-password aria-controls="<%= f.name %>" aria-pressed="false">Show</button>
+    <% } %>
+  </div>
+  <% if (f.hint) { %><p class="field__hint"><%= f.hint %></p><% } %>
+</div>
+<% } %>
